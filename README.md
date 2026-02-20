@@ -1,0 +1,1 @@
+Пример реализации тестового задания (https://github.com/avito-tech/auto-backend-trainee-assignment?tab=readme-ov-file) на Python Flask

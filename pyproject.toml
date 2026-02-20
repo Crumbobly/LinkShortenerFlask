@@ -1,0 +1,19 @@
+[tool.poetry]
+name = "linkshortenerflask"
+version = "0.1.0"
+description = "Пример тестового задания на Flask"
+authors = ["Valery <vkvalera004@gmail.com>"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.13"
+flask = "3.1.3"
+waitress = "3.0.2"
+redis = "7.2.0"
+pybloom-live = "^4.0.0"
+pydantic = "^2.0"
+python-dotenv = "^1.2.1"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
