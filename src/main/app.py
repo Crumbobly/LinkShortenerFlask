@@ -1,63 +1,90 @@
-from flask import Flask, request, Response, json, send_from_directory, redirect
-from waitress import serve
+import os
+from typing import Optional
+
+from fastapi import FastAPI, APIRouter, Request
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.staticfiles import StaticFiles
+from starlette.templating import Jinja2Templates
 
 from src.main.config import Config
+from src.main.models.shortenRequest import ShortenRequest
+
 from src.main.services.redis_service import RedisService
 from src.main.services.shortener_service import ShortenerService
 from src.main.utils.url_validator import is_valid_url
 
-app = Flask(__name__)
+app = FastAPI()
 config = Config()
 redis = RedisService()
 sh = ShortenerService()
 
-@app.get("/")
-def index_get():
-    return send_from_directory(app.static_folder, 'index.html')
+router = APIRouter()
 
-@app.get("/clck/<short_code>")
-def clck_redirect(short_code):
+templates = Jinja2Templates(directory='src/main/static')
+
+@router.get("/")
+def read_index(request: Request):
+    return templates.TemplateResponse(name='index.html', context={'request': request})
+
+
+@router.get("/clck/{short_code}")
+def clck_redirect(short_code: str):
     original_url = redis.get(short_code)
+
     if original_url is None:
-        return Response(
-            json.dumps({'errorCode': 'Ссылка не найдена'}, ensure_ascii=False),
-            status=404,
-            mimetype='application/json'
+        return JSONResponse(
+            status_code=404,
+            content={"errorCode": "Ссылка не найдена"}
         )
-    return redirect(original_url, code=302)
 
-@app.post("/shorten")
-def link_shorter():
+    return RedirectResponse(url=original_url, status_code=302)
 
-    data = request.get_json()
-    original_url = data["original_url"]
-    custom_code = data["custom_code"]
+@router.post("/shorten")
+def link_shortener(request_data: ShortenRequest):
+    original_url = request_data.original_url
+    custom_code = request_data.custom_code
 
     wanted_url = f"{config.API_URL}/" + custom_code if custom_code else None
 
     if not is_valid_url(original_url):
-        return Response(json.dumps({'errorCode': 'Исходная ссылка не корректна'}, ensure_ascii=False), status=400)
+        return JSONResponse(
+            status_code=400,
+            content={"errorCode": "Исходная ссылка не корректна"}
+        )
     if wanted_url and not is_valid_url(wanted_url):
-        return Response(json.dumps({'errorCode': 'Желаемая ссылка не корректна'}, ensure_ascii=False), status=400)
+        return JSONResponse(
+            status_code=400,
+            content={"errorCode": "Желаемая ссылка не корректна"}
+        )
 
     if wanted_url:
         short_code = custom_code
         if redis.exists(short_code):
-            return Response(json.dumps({'errorCode': 'Желаемая ссылка занята'}, ensure_ascii=False), status=400)
+            return JSONResponse(
+                status_code=400,
+                content={"errorCode": "Желаемая ссылка занята"}
+            )
         redis.put(short_code, original_url)
 
     else:
         if redis.exists(original_url):
             url = redis.get(original_url)
-            return Response(json.dumps({'shortUrl': f'{url}'}), status=200)
+            return JSONResponse(
+                status_code=200,
+                content={"shortUrl": f"{url}"}
+            )
 
         short_code = sh.shorten(original_url)
         redis.put(short_code, original_url)
         redis.put(original_url, short_code)
 
-    return Response(json.dumps({'shortUrl': f'{short_code}'}), status=200)
+    return JSONResponse(
+        status_code=200,
+        content={"shortUrl": f"{short_code}"}
+    )
 
+app.include_router(router)
 
-if __name__ == '__main__':
-    serve(app, host='0.0.0.0', port=8080)
-
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("src.main.app:app", host="0.0.0.0", port=8080, reload=False)
